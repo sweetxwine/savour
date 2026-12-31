@@ -15,6 +15,10 @@ npm run serve                # http://localhost:3000
 
 Port 3000 matters: it is Supabase's default Site URL, so the link in the confirmation email comes back to the right place.
 
+## Web recipes
+
+Besides its own recipes, Savour fetches about 1,600 more from TheMealDB and the Wikibooks Cookbook, straight into the browser's storage. See [web recipes](docs/web-recipes.md) for how it works, credits and limits.
+
 ## Change it
 
 ```

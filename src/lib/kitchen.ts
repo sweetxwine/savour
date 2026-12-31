@@ -19,7 +19,9 @@ export function resolve(name: string, l: Lookup): string | null {
   for (let i = 0; i < words.length; i++) { const k = words.slice(i).join(' '); const hit = l.byName.get(k) ?? l.byName.get(singular(k)); if (hit) return hit; }
   return null;
 }
-const keyOf = (x: { ingredient_slug: string | null; name: string }, l: Lookup) => x.ingredient_slug ?? resolve(x.name, l) ?? 'name:' + singular(norm(x.name));
+const keys = new WeakMap<Lookup, WeakMap<object, string>>();
+/** Remembered for each item, because matching a pantry against every recipe asks tens of thousands of times. */
+const keyOf = (x: { ingredient_slug: string | null; name: string }, l: Lookup): string => { if (x.ingredient_slug) return x.ingredient_slug; let m = keys.get(l); if (!m) keys.set(l, (m = new WeakMap())); let k = m.get(x); if (k === undefined) m.set(x, (k = resolve(x.name, l) ?? 'name:' + singular(norm(x.name)))); return k; };
 
 export type Status = 'have' | 'check' | 'short' | 'staple' | 'missing';
 export interface Line { item: RecipeIngredient; index: number; key: string; status: Status; need: Frac | null; missing: Frac | null; approx: boolean; swaps: Substitution[] }

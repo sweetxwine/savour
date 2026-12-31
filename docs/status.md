@@ -2,13 +2,13 @@
 
 ## Implemented and tested
 
-Sign-up, sign-in, sign-out, onboarding, pantry, matching, swaps, shopping lists, meal plans, recipe editor with drafts and photos, scaling, versions, private and public recipes, import and export, Cook Mode with timers and notes, history, collections, encyclopedia, creator profiles, follows, ratings, comments, reports, moderation, account deletion, offline use, sync, conflicts, layout from 340 to 1280 px. Evidence is in [testing](testing.md).
+Sign-up, sign-in, sign-out, onboarding, pantry, matching, swaps, shopping lists, meal plans, recipe editor with drafts and photos, scaling, versions, private and public recipes, import and export, Cook Mode with timers and notes, history, collections, encyclopedia, creator profiles, follows, ratings, comments, reports, moderation, account deletion, web recipes with photos and videos, offline use, sync, conflicts, layout from 340 to 1280 px. Evidence is in [testing](testing.md).
 
 The live database was compared with the tested one (content, functions, policies, columns, constraints, grants: identical) and checked with two temporary users in a transaction that was rolled back.
 
 ## Implemented, not fully tested
 
-- **Supabase's own sign-in service and email links** (confirmation, password reset). The app follows the documented endpoints, but no real account was created on the live project.
+- **Supabase's own sign-in service and email links** (confirmation, password reset). The owner has signed up and in on the live site. Password reset has not been tried.
 - **`npm run dev` and `npm run build` with Vite.** Configured, but packages could not be installed where this was built. The shipped `dist/` comes from `npm run build:light`.
 - **Video playback.** Links and titles came from search results. They were not played.
 - **Real phones, Safari and Firefox.** Tests ran in Chromium.
@@ -16,7 +16,7 @@ The live database was compared with the tested one (content, functions, policies
 
 ## Awaiting configuration
 
-Site URL, email provider and hosting. See [deployment](deployment.md).
+An email provider of your own, and a TheMealDB supporter key before a wide launch. See [deployment](deployment.md).
 
 ## Not implemented
 
