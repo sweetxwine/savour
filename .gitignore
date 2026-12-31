@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+.env.local
+*.log
+.netlify
+savour.zip
+Start Savour.cmd

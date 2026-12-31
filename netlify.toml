@@ -1,0 +1,6 @@
+# The two VITE_ values are set in Netlify under Project configuration > Environment variables.
+[build]
+  command = "npm run build:light"
+  publish = "dist"
+[build.environment]
+  NODE_VERSION = "22"

@@ -1,0 +1,5 @@
+// Writes dist/sw.js with the exact list of files the app needs to start offline. Runs after either build.
+import { createHash } from 'node:crypto'; import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'; import { join, relative, sep } from 'node:path'; import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../', import.meta.url)), dist = join(root, 'dist'), walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+const files = walk(dist).map((p) => '/' + relative(dist, p).split(sep).join('/')).filter((f) => !/^\/(sw\.js|_headers|_redirects)|\.map$|^\/plates\/|OFL/.test(f)).sort(), h = createHash('sha256'); files.forEach((f) => h.update(f).update(readFileSync(join(dist, f))));
+const src = readFileSync(join(root, 'src/sw.js'), 'utf8'), version = h.update(src).digest('hex').slice(0, 12); writeFileSync(join(dist, 'sw.js'), src.replace('__VERSION__', version).replace('__SHELL__', JSON.stringify(files))); console.log(`Service worker ${version}: ${files.length} files for offline start`);
