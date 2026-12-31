@@ -17,7 +17,8 @@ export function amount(text: string): Amount {
   const s = flat(text), m = s.match(LEAD), q = m && parse(m[1]); if (!m || !q || q.n <= 0n) return { qty: null, unit: '', rest: s };
   let rest = s.slice(m[0].length), unit = ''; const fl = rest.match(/^(?:fl\.?|fluid)\s*(?:oz|ounces?)\b\.?\s*/i), w = rest.match(/^([a-z]+)\b\.?\s*/i);
   if (fl) { unit = 'fl oz'; rest = rest.slice(fl[0].length); } else if (w && (UNIT[w[1].toLowerCase()] || w[1] === 'T')) { unit = w[1] === 'T' ? 'tbsp' : UNIT[w[1].toLowerCase()]; rest = rest.slice(w[0].length); }
-  let total = q; const plus = rest.match(new RegExp(`^(?:\\+|plus|and)\\s*(${NUM})\\s*([a-z]+)\\b\\s*`, 'i')), extra = plus && parse(plus[1]);                      // "¼ cup + 2 tbsp"
+  let total = q; const met = !unit && rest.match(/^([dc])l\b\.?\s*/i); if (met) { total = frac(q.n * (met[1].toLowerCase() === 'd' ? 100n : 10n), q.d); unit = 'ml'; rest = rest.slice(met[0].length); } rest = rest.replace(/^\+\s*(?=[a-z])/i, ''); if (!unit) { const late = rest.match(/^(cups?|tablespoons?|teaspoons?)\s+/i); if (late) { unit = UNIT[late[1].toLowerCase()]; rest = rest.slice(late[0].length); } }
+  const plus = rest.match(new RegExp(`^(?:\\+|plus|and)\\s*(${NUM})\\s*([a-z]+)\\b\\s*`, 'i')), extra = plus && parse(plus[1]);                      // "¼ cup + 2 tbsp"
   if (plus && extra && UNIT[plus[2].toLowerCase()] === 'tbsp' && unit === 'cup') { total = add(q, frac(extra.n * 15n, extra.d * 250n)); rest = rest.slice(plus[0].length); }
   const hi = m[2] && parse(m[2]); return { qty: toDecimal(total), unit, rest: (hi ? `up to ${m[2].replace(/\s+/g, ' ')}${rest ? ', ' : ''}` : '') + rest };
 }
@@ -63,8 +64,10 @@ export function fromMealDb(m: Record<string, string | null>, l: Lookup, c: Kitch
   const r = base(`mealdb-${id}`, { source: 'mealdb', url: `https://www.themealdb.com/meal/${id}`, original: link(m.strSource), place, guessed: true }, when); r.title = title;
   for (let i = 1; i <= 20; i++) { const name = flat(m[`strIngredient${i}`] ?? ''); if (!name) continue; const a = amount((m[`strMeasure${i}`] ?? '').replace(/\/\s*[\d.]+\s*(?:oz|lb|fl)\b.*$/i, '')), note = a.rest.replace(/^(?:of|x)\s+/i, '').replace(/^[([](.*)[)\]]$/, '$1').trim(); r.ingredients.push({ section: '', ingredient_slug: known(name, l), name: cap(name).slice(0, 120), qty: a.qty, unit: a.unit, note: (note && note[0].toLowerCase() + note.slice(1)).slice(0, 200), optional: /optional/i.test(note) }); }
   let lines = (m.strInstructions ?? '').split(/\r?\n/).map((x) => flat(x.replace(/[▢•●☐]/g, ' '))).filter(Boolean); const from = lines.findIndex((x) => /^(?:instructions|method|directions)\s*:?$/i.test(x)); if (from >= 0) lines = lines.slice(from + 1);
-  let section = ''; for (const raw of lines) {
-    const x = raw.replace(/^(?:step\s*)?\d{1,2}\s*[.):–-]\s*(?!\d)/i, '').replace(/^step\s*\d+\s*/i, '').replace(/^[-–*]\s+/, '').trim(); if (!/\p{L}{2}/u.test(x)) continue;
+  const notes = lines.findIndex((x, i) => i > 1 && /^(?:notes?|tips?|nutrition(?:al)?(?: information)?)\s*:?$/i.test(x)); if (notes > 0) lines = lines.slice(0, notes);
+  let section = ''; for (const [i, raw] of lines.entries()) {
+    const x = raw.replace(/^(?:step\s*)?\d{1,2}\s*[.):–-]\s*(?!\d)/i, '').replace(/^step\s*\d+\s*/i, '').replace(/^[-–*]\s+/, '').trim(); if (!/\p{L}{2}/u.test(x) || /^(?:serves|makes|servings)\b.{0,12}$/i.test(x)) continue;
+    if (i < lines.length - 1 && /^\p{Lu}[\p{L}-]*(?: [\p{L}-]+)?$/u.test(x)) { section = x; continue; }                                                                   // "Glaze" on a line of its own
     if (x.length < 60 && (/:$/.test(x) || (x === x.toUpperCase() && x.length > 3 && !/[.!]$/.test(x)))) { section = cap(x.replace(/:$/, '').toLowerCase()); continue; }
     for (const s of split(x)) { r.steps.push(step(section, s)); section = ''; }
   }
@@ -88,7 +91,7 @@ const deg = (u: string) => (/^[CF]$/i.test(u) ? `°${u.toUpperCase()}` : u);
 /** Wiki markup to plain text. The result is only ever shown as text, never as HTML. */
 export function plain(s: string): string {
   let t = s; for (let n = 0, i = t.lastIndexOf('{{'); i >= 0 && n < 400; n++, i = t.lastIndexOf('{{')) { const b = braces(t, i); t = t.slice(0, i) + template(b.endsWith('}}') ? b : b + '}}') + t.slice(i + b.length); }
-  t = t.replace(/\[\[(?:File|Image|Category)\s*:(?:[^[\]]|\[\[[^\]]*\]\])*\]\]/gi, '').replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1').replace(/\[\[:?(?:(?:cookbook|w|wikipedia|wiktionary|b)\s*:)?\s*([^\]]*)\]\]/gi, '$1').replace(/\[https?:\S+\s+([^\]]*)\]/g, '$1').replace(/\[https?:\S+\]/g, '').replace(/'{2,}/g, '').replace(/<br\s*\/?>/gi, ' ').replace(/<sup>(\d+)<\/sup>\s*\/?\s*<sub>(\d+)<\/sub>/gi, '$1/$2').replace(/<[^>]*>/g, '').replace(/__[A-Z]+__/g, '');
+  t = t.replace(/\[\[(?:File|Image|Category)\s*:(?:[^[\]]|\[\[[^\]]*\]\])*\]\]/gi, '').replace(/\[\[\s*https?:\S+\s+([^\]]*)\]\]/g, '$1').replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1').replace(/\[\[:?(?:(?:cookbook|w|wikipedia|wiktionary|b)\s*:)?\s*([^\]]*)\]\]/gi, '$1').replace(/\[https?:\S+\s+([^\]]*)\]/g, '$1').replace(/\[https?:\S+\]/g, '').replace(/'{2,}/g, '').replace(/<br\s*\/?>/gi, ' ').replace(/<sup>(\d+)<\/sup>\s*\/?\s*<sub>(\d+)<\/sub>/gi, '$1/$2').replace(/<[^>]*>/g, '').replace(/__[A-Z]+__/g, '');
   return flat(t.replace(/&(?:frac(\d)(\d));/g, ' $1/$2').replace(/&deg;/g, '°').replace(/&(?:ndash|mdash);/g, '–').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&[a-z]+;/g, ' ')).replace(/\s+([,.;:)])/g, '$1').replace(/\(\s*[,;]?\s*\)/g, '').trim();
 }
 /** "1 hour 20 minutes" or "30–40 min" to minutes. Ranges use the longer end, to plan with. */
