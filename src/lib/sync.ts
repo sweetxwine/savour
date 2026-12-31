@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { ApiError, configured, getSession, insert, onNetwork, rpc, upload } from './api';
 import { backoff, type Op, overlay, ready, type Result } from './ops';
 import { allMedia, applyServer, commit, create, emit, findLocal, isOpen, keepOffline, putMedia, putOps, setMeta, state, userId, whenChanged } from './store';
+import { isWeb } from './webid';
 import { type Catalog, ENTITIES, type Entity, type Profile, type Recipe, type Tables } from './types';
 
 export type SyncState = 'offline' | 'syncing' | 'pending' | 'conflict' | 'failed' | 'synced';
@@ -61,9 +62,9 @@ async function pullCatalog() { const c = await rpc<Catalog & { unchanged?: boole
 /** Saved, planned and collected recipes are copied to this device without being asked. */
 async function pullLibrary() {
   const t = state().tables, wanted = new Set([...[...t.recipe_bookmarks.values()].map((b) => b.recipe_id), ...[...t.collection_recipes.values()].map((c) => c.recipe_id), ...[...t.planned_meals.values()].flatMap((p) => p.recipe_id ?? [])]);
-  const ids = [...wanted].filter((i) => !findLocal(i) && !state().evicted.includes(i)); for (let i = 0; i < ids.length; i += 50) await keepOffline((await rpc<unknown[]>('get_recipes', { ids: ids.slice(i, i + 50) })).map(recipeOf));
+  const ids = [...wanted].filter((i) => !isWeb(i) && !findLocal(i) && !state().evicted.includes(i)); for (let i = 0; i < ids.length; i += 50) await keepOffline((await rpc<unknown[]>('get_recipes', { ids: ids.slice(i, i + 50) })).map(recipeOf));
 }
-export async function fetchRecipe(id: string): Promise<Recipe | null> { const [r] = await rpc<unknown[]>('get_recipes', { ids: [id] }); if (!r) return null; const x = recipeOf(r); if (state().library.has(id)) await keepOffline([x]); return x; }
+export async function fetchRecipe(id: string): Promise<Recipe | null> { if (isWeb(id)) return null; const [r] = await rpc<unknown[]>('get_recipes', { ids: [id] }); if (!r) return null; const x = recipeOf(r); if (state().library.has(id)) await keepOffline([x]); return x; }
 
 let timer: ReturnType<typeof setTimeout> | undefined, again = false;
 export function schedule(ms = 700) { clearTimeout(timer); timer = setTimeout(() => void sync(), ms); }

@@ -6,21 +6,23 @@ import { totalMin } from '../lib/kitchen';
 import { artFor, plateSvg, safeArt } from '../lib/plate';
 import { getMedia, putMedia, useLookup, useTopic } from '../lib/store';
 import type { Recipe, RecipeCard } from '../lib/types';
+import { isWeb, isWebPhoto } from '../lib/webid';
+import { picture } from '../lib/web-sync';
 import { cx, minutes } from './kit';
 import { Link } from './router';
 
 /** A stored photo, from this device when possible. Returns null while missing, so callers can fall back to the drawing. */
 export function useMedia(path: string | null | undefined): string | null {
   const v = useTopic('media'), [url, set] = useState<string | null>(null);
-  useEffect(() => { let live = true, u = ''; set(null); if (!path) return; (async () => { let m = (await getMedia(path))?.blob; if (!m) { try { m = await download(path); void putMedia(path, m, true).catch(() => {}); } catch { return; } } if (live) { u = URL.createObjectURL(m); set(u); } })(); return () => { live = false; if (u) URL.revokeObjectURL(u); }; }, [path]);   // eslint-disable-line
+  useEffect(() => { let live = true, u = ''; set(null); if (!path) return; (async () => { if (path.startsWith('https:')) { const b = isWebPhoto(path) ? await picture(path).catch(() => null) : null; if (!live) return; if (b) { u = URL.createObjectURL(b); set(u); } else set(''); return; } let m = (await getMedia(path))?.blob; if (!m) { try { m = await download(path); void putMedia(path, m, true).catch(() => {}); } catch { return; } } if (live) { u = URL.createObjectURL(m); set(u); } })(); return () => { live = false; if (u) URL.revokeObjectURL(u); }; }, [path]);   // eslint-disable-line
   void v; return url;
 }
 type Drawable = Pick<RecipeCard, 'id' | 'title' | 'slug' | 'image_path' | 'art'> & { ingredients?: Recipe['ingredients'] };
 const Drawn = memo(function Drawn({ r, bare }: { r: Drawable; bare?: boolean }) { const l = useLookup(), key = (r.ingredients ?? []).map((i) => i.ingredient_slug).join(); const html = useMemo(() => plateSvg((r.art && safeArt(r.art)) || artFor({ title: r.title, ingredients: r.ingredients ?? [] }, l), r.id, { bare, id: 'x' + r.id.replace(/\W/g, '').slice(0, 6) + (bare ? 'b' : '') }), [r.id, r.title, key, bare, l]); return <div className="art size-full [&>svg]:size-full" aria-hidden dangerouslySetInnerHTML={{ __html: html }} />; }, (a, b) => a.r.id === b.r.id && a.r.title === b.r.title && a.r.ingredients === b.r.ingredients && a.bare === b.bare);
 /** The cook's photo if there is one, otherwise Savour's drawing. `cut` shows only the plate. */
 export function Dish({ r, className, cut, large, eager }: { r: Drawable; className?: string; cut?: boolean; large?: boolean; eager?: boolean }) {
-  const photo = useMedia(cut ? null : r.image_path), curated = r.slug && !r.image_path, load = eager ? 'eager' as const : 'lazy' as const;
-  return <div className={cx('overflow-hidden', !cut && 'bg-cream', className)}>{photo ? <img src={photo} alt={`Photo of ${r.title}`} className="size-full object-cover" /> : curated ? (cut ? <img src={`/plates/${r.slug}-cut.webp`} alt="" className="size-full" width={640} height={640} loading={load} /> : <img src={`/plates/${r.slug}${large ? '' : '-s'}.webp`} srcSet={`/plates/${r.slug}-s.webp 420w, /plates/${r.slug}.webp 900w`} sizes={large ? '(min-width: 860px) 460px, 100vw' : '(min-width: 860px) 230px, 46vw'} alt="" className="size-full object-cover" width={420} height={420} loading={load} />) : <Drawn r={r} bare={cut} />}</div>;
+  const web = isWeb(r.id) && !!r.image_path, photo = useMedia(cut && !web ? null : r.image_path), curated = r.slug && !r.image_path, load = eager ? 'eager' as const : 'lazy' as const;
+  return <div className={cx('overflow-hidden', !cut && 'bg-cream', className)}>{photo ? <img src={photo} alt={`Photo of ${r.title}`} className={cx('size-full object-cover', cut && 'rounded-full')} /> : web && photo === null ? <div className={cx('size-full bg-mist', cut && 'rounded-full')} /> : curated ? (cut ? <img src={`/plates/${r.slug}-cut.webp`} alt="" className="size-full" width={640} height={640} loading={load} /> : <img src={`/plates/${r.slug}${large ? '' : '-s'}.webp`} srcSet={`/plates/${r.slug}-s.webp 420w, /plates/${r.slug}.webp 900w`} sizes={large ? '(min-width: 860px) 460px, 100vw' : '(min-width: 860px) 230px, 46vw'} alt="" className="size-full object-cover" width={420} height={420} loading={load} />) : <Drawn r={r} bare={cut} />}</div>;
 }
 /** Savour's indicator: one segment of the plate's rim for each thing counted. */
 export function Rim({ total, filled, partial = 0, className, dark, children, label, w = 2.4 }: { total: number; filled: number; partial?: number; className?: string; dark?: boolean; children?: React.ReactNode; label?: string; w?: number }) {

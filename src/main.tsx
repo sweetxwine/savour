@@ -6,6 +6,7 @@ import { warmArt } from './lib/actions';
 import * as api from './lib/api';
 import { isOpen, open, useMem, usePrefs, useStorageError, userId } from './lib/store';
 import { startSync, useSync } from './lib/sync';
+import { refreshWeb } from './lib/web-sync';
 import { Auth, NewPassword, NotConnected, Welcome, Wordmark } from './screens/auth';
 import Kitchen from './screens/kitchen';
 import { Confirms, Loading, Toasts, cx, toast } from './ui/kit';
@@ -27,6 +28,7 @@ function Shell() {
   const path = usePath(), prefs = usePrefs(), timers = useTimers(), storage = useStorageError(), cat = useMem('catalog', (m) => !!m.catalog), loaded = useMem('meta', (m) => m.lastSync !== null), s = useSync(); let hit: [React.ComponentType<Record<string, string>>, Record<string, string>] | null = null; for (const [p, C] of ROUTES) { const m = match(p, path); if (m) { hit = [C, m]; break; } }
   useEffect(() => { const h = document.querySelector('h1'); document.title = (path === '/' ? 'Savour' : `${h?.textContent ?? ''} | Savour`).replace(/^ \| /, ''); });
   useEffect(() => { if (cat) warmArt(); }, [cat]);
+  useEffect(() => { if (!cat || !s.online || !prefs.onboarded) return; const t = setTimeout(() => void refreshWeb(), 2500); return () => clearTimeout(t); }, [cat, s.online, prefs.onboarded]);
   if (!loaded && !prefs.onboarded && s.online && s.state !== 'failed') return <div className="grid min-h-dvh place-items-center bg-forest text-ivory"><div className="text-center"><Wordmark className="mb-3 text-5xl" /><Loading label="Setting up your kitchen" /></div></div>;
   if (cat && !prefs.onboarded) return <Welcome />; const focus = /\/recipe\/[^/]+\/cook$/.test(path), [C, params] = hit ?? [Missing, {}], screen = <Boundary at={path}><Suspense fallback={<Loading />}><C key={path.split('?')[0]} {...params} /></Suspense></Boundary>;
   if (focus) return screen;

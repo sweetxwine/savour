@@ -5,6 +5,8 @@ import { schedule } from './sync';
 import { create, findLocal, keepOffline, prefs, remove, setMeta, state, table, update } from './store';
 import type { Recipe, RecipeCard } from './types';
 import { getMedia, putMedia } from './store';
+import { isWeb } from './webid';
+import { picture } from './web-sync';
 import { download } from './api';
 
 export const isSaved = (id: string) => table('recipe_bookmarks').some((b) => b.recipe_id === id);
@@ -14,6 +16,7 @@ export async function toggleSave(r: Recipe): Promise<boolean> {
 }
 /** Copies a recipe's pictures to this device so it looks the same offline. */
 export async function keepArt(r: Recipe) {
+  if (isWeb(r.id)) { if (r.image_path) await picture(r.image_path).catch(() => {}); return; }
   if (r.slug) for (const f of [`/plates/${r.slug}.webp`, `/plates/${r.slug}-s.webp`, `/plates/${r.slug}-cut.webp`]) void fetch(f).catch(() => {});
   for (const p of [r.image_path, ...r.gallery, ...r.steps.map((s) => s.image_path)]) if (p && !(await getMedia(p))) await download(p).then((b) => putMedia(p, b, true)).catch(() => {});
 }

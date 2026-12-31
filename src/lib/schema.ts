@@ -1,6 +1,7 @@
 // Validation shared by the recipe editor and by import/export. The database repeats these limits; this copy gives friendlier messages.
 import { z } from 'zod';
 import { parse, toDecimal, UNITS } from './quantity';
+import { creditOf, SITES } from './webid';
 import type { Recipe, Video } from './types';
 
 const qty = z.string().trim().transform((s) => s || null).nullable().refine((s) => { if (s === null) return true; const f = parse(s); return !!f && f.n > 0n && f.n / f.d < 1000000n; }, 'Use a number such as 250, 1.5 or 1/2').transform((s) => (s === null ? null : toDecimal(parse(s)!)));
@@ -43,7 +44,7 @@ export const embedUrl = (v: Video) => !v.embeddable || !v.external_id || !/^[\w-
 export const FILE_FORMAT = 'savour.recipes', FILE_VERSION = 1;
 const fileSchema = z.object({ format: z.literal(FILE_FORMAT), version: z.number().int(), exported_at: z.string(), recipes: z.array(recipeSchema.extend({ source: z.object({ author: z.string().max(200), recipe_id: z.string().max(60) }).optional() })).min(1).max(200) });
 export function exportRecipes(recipes: Recipe[], author: string): string {
-  return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, exported_at: new Date().toISOString(), recipes: recipes.map((r) => ({ ...recipeSchema.parse(r), source: { author: r.author?.display_name ?? (r.provenance === 'curated' ? 'Savour' : author), recipe_id: r.id } })) }, null, 2);
+  return JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, exported_at: new Date().toISOString(), recipes: recipes.map((r) => ({ ...recipeSchema.parse({ ...r, difficulty: r.difficulty || 1, attribution: creditOf(r) }), source: { author: r.web ? SITES[r.web.source] : r.author?.display_name ?? (r.provenance === 'curated' ? 'Savour' : author), recipe_id: r.id } })) }, null, 2);
 }
 export type Imported = z.infer<typeof fileSchema>['recipes'];
 export function importRecipes(text: string): { recipes?: Imported; error?: string } {
